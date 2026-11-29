@@ -38,6 +38,9 @@ namespace Pianinho
     {
         public const int MinKeys = 5;
         public const int MaxKeys = 12;
+        public const float MinArcAngle = 60f;
+        public const float MaxArcAngle = 180f;
+        public const float MaxKeyTilt = 70f;
         public static readonly int[] AllowedBeatsPerSegment = { 1, 2, 4 };
 
         [Header("Paciente")]
@@ -60,12 +63,31 @@ namespace Pianinho
         [Tooltip("Quanto a tecla precisa afundar, em metros, para contar como toque.")]
         [Range(0.005f, 0.04f)] public float pressDepth = 0.015f;
 
+        [Tooltip("Abertura do arco de teclas, em graus (da primeira à última tecla).")]
+        [Range(MinArcAngle, MaxArcAngle)] public float arcAngle = 120f;
+
+        [Tooltip("Inclinação das teclas para o jogador, em graus (0 = deitada; a borda de trás sobe).")]
+        [Range(0f, MaxKeyTilt)] public float keyTilt = 35f;
+
         [Header("Calibração (em relação à cabeça)")]
-        [Tooltip("Distância horizontal entre a cabeça e o centro do teclado, em metros.")]
+        [Tooltip("Raio do arco: distância horizontal entre a cabeça e as teclas, em metros.")]
         [Range(0.2f, 0.8f)] public float keyboardDistance = 0.42f;
 
         [Tooltip("Quanto o teclado fica abaixo da cabeça, em metros.")]
         [Range(0.1f, 0.9f)] public float keyboardBelowHead = 0.45f;
+
+        /// <summary>Distância mínima entre os centros de duas teclas vizinhas (tecla estreita + espaço), em metros.</summary>
+        public const float MinKeySpacing = 0.06f;
+
+        /// <summary>Menor abertura, em graus, que mantém as teclas separadas num arco com esse raio.</summary>
+        public static float MinArcFor(int keys, float radius)
+        {
+            if (keys < 2 || radius <= 0f)
+                return MinArcAngle;
+            var halfChord = Mathf.Min(1f, MinKeySpacing / (2f * radius));
+            var step = 2f * Mathf.Asin(halfChord) * Mathf.Rad2Deg;
+            return step * (keys - 1);
+        }
 
         public SessionConfig Clone() => (SessionConfig)MemberwiseClone();
 
@@ -77,6 +99,10 @@ namespace Pianinho
                 beatsPerSegment = 4;
             tempo = Mathf.Clamp(tempo, 0.5f, 1.5f);
             pressDepth = Mathf.Clamp(pressDepth, 0.005f, 0.04f);
+            keyboardDistance = Mathf.Clamp(keyboardDistance, 0.2f, 0.8f);
+            // O arco precisa ser aberto o bastante para as teclas não se encostarem.
+            arcAngle = Mathf.Clamp(Mathf.Max(arcAngle, MinArcFor(keyCount, keyboardDistance)), MinArcAngle, MaxArcAngle);
+            keyTilt = Mathf.Clamp(keyTilt, 0f, MaxKeyTilt);
             keyboardDistance = Mathf.Clamp(keyboardDistance, 0.2f, 0.8f);
             keyboardBelowHead = Mathf.Clamp(keyboardBelowHead, 0.1f, 0.9f);
         }

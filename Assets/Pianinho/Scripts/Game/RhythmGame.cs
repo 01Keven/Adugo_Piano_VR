@@ -41,6 +41,7 @@ namespace Pianinho
         double m_LitTime;
         double m_StartTime;
         double m_PreviousEndTime = double.NaN;
+        double m_QueuedStartDsp;
         readonly Dictionary<int, (KeyState state, double until)> m_Flashes = new Dictionary<int, (KeyState, double)>();
         readonly List<int> m_Expired = new List<int>();
 
@@ -113,6 +114,7 @@ namespace Pianinho
             m_Song = songToPlay;
             m_Next = 0;
             m_PreviousEndTime = double.NaN;
+            m_QueuedStartDsp = 0;
             m_Flashes.Clear();
             m_StartTime = Now;
             results = new SessionResults
@@ -153,11 +155,19 @@ namespace Pianinho
             if (!isRunning)
                 return;
 
-            var audioDone = AudioSettings.dspTime >= m_Player.scheduledEndDsp;
+            var dsp = AudioSettings.dspTime;
+            var audioDone = dsp >= m_Player.scheduledEndDsp;
 
-            // Modo reflexo: a próxima tecla só acende quando o trecho termina.
-            if (!m_TargetLit && m_Next < totalSegments && audioDone)
-                LightTarget();
+            // A próxima tecla acende:
+            // - no modo guiado, quando o trecho agendado começa a tocar (assim nunca há mais de um
+            //   trecho na fila, e tocar rápido não empilha trechos nem corta a música);
+            // - no modo reflexo, só quando o trecho termina.
+            if (!m_TargetLit && m_Next < totalSegments)
+            {
+                var ready = m_Config.mode == GameMode.Guided ? dsp >= m_QueuedStartDsp : audioDone;
+                if (ready)
+                    LightTarget();
+            }
 
             if (m_Next >= totalSegments && audioDone)
             {
@@ -184,19 +194,26 @@ namespace Pianinho
             if (!isRunning || m_Next >= totalSegments)
                 return;
 
+            var guided = m_Config.mode == GameMode.Guided;
             var now = Now;
             var record = new PressRecord
             {
                 time = now - m_StartTime,
                 keyIndex = key.index,
-                targetKeyIndex = m_TargetLit ? m_Sequence[m_Next] : -1,
+                // No guiado a tecla que vem já aparece (roxa), então ela é o alvo mesmo antes de acender.
+                targetKeyIndex = m_TargetLit || guided ? m_Sequence[m_Next] : -1,
                 hand = hand,
                 timingError = double.NaN,
                 segmentIndex = -1,
             };
 
             if (!m_TargetLit)
-                record.outcome = PressOutcome.TooEarly;
+            {
+                // Antes da tecla ficar azul:
+                // - guiado: tocar a tecla roxa é "adiantado"; qualquer outra é "tecla errada";
+                // - reflexo: nada está aceso, qualquer toque é "adiantado".
+                record.outcome = guided && key.index != m_Sequence[m_Next] ? PressOutcome.WrongKey : PressOutcome.TooEarly;
+            }
             else if (key.index != m_Sequence[m_Next])
                 record.outcome = PressOutcome.WrongKey;
             else if (!KeySequencer.HandAllowed(hand, m_Config.side))
@@ -221,15 +238,13 @@ namespace Pianinho
             }
 
             // Se o trecho anterior ainda está tocando, o próximo entra emendado; senão começa já.
-            m_Player.Schedule(m_Song, m_Next, m_Config.beatsPerSegment, m_Config.tempo, m_Player.scheduledEndDsp);
+            m_QueuedStartDsp = m_Player.Schedule(m_Song, m_Next, m_Config.beatsPerSegment, m_Config.tempo, m_Player.scheduledEndDsp);
             m_PreviousEndTime = now + (m_Player.scheduledEndDsp - AudioSettings.dspTime);
 
             record.segmentIndex = m_Next;
             m_Next++;
             m_TargetLit = false;
-            Flash(key.index, KeyState.Correct);
-            if (m_Next < totalSegments && m_Config.mode == GameMode.Guided)
-                LightTarget();
+            Flash(key.index, KeyState.Correct); // também pinta a próxima tecla de roxo (ver Recolor)
             Record(record);
         }
 
@@ -264,6 +279,11 @@ namespace Pianinho
                         state = KeyState.Current;
                     else if (m_Config.mode == GameMode.Guided && m_Next + 1 < totalSegments && i == m_Sequence[m_Next + 1])
                         state = KeyState.Next;
+                }
+                else if (!m_TargetLit && m_Config.mode == GameMode.Guided && m_Next < totalSegments && i == m_Sequence[m_Next])
+                {
+                    // Esperando o trecho começar: a tecla que vem mostra roxo ("prepare-se").
+                    state = KeyState.Next;
                 }
                 if (m_Flashes.TryGetValue(i, out var flash))
                     state = flash.state;

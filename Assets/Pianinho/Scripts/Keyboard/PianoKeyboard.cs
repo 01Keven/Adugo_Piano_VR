@@ -7,22 +7,30 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 namespace Pianinho
 {
     /// <summary>
-    /// Teclado com visual de piano e número de teclas variável (<see cref="SessionConfig.keyCount"/>).
-    /// Só as teclas brancas são tocáveis; as pretas são decorativas.
-    /// O teclado olha para +Z: o jogador fica do lado -Z, e as teclas se estendem para longe dele.
+    /// Teclas soltas, com cara de tecla de piano, dispostas em arco ao redor do jogador.
+    /// <list type="bullet">
+    /// <item>Este objeto é o centro do arco: fica logo abaixo da cabeça e olha para +Z (para a frente).</item>
+    /// <item>O raio é <see cref="SessionConfig.keyboardDistance"/>, a abertura é <see cref="SessionConfig.arcAngle"/>
+    /// e o número de teclas é <see cref="SessionConfig.keyCount"/>.</item>
+    /// <item>Cada tecla é virada para o centro e inclinada <see cref="SessionConfig.keyTilt"/> graus, com a
+    /// borda de trás mais alta, para o jogador ver a face dela de frente.</item>
+    /// </list>
+    /// Num arco fechado com muitas teclas, a largura delas diminui para não se encostarem.
     /// </summary>
     public class PianoKeyboard : MonoBehaviour
     {
         [Header("Dimensões (metros)")]
+        [Tooltip("Largura máxima de cada tecla. Diminui sozinha se o arco ficar apertado.")]
         [SerializeField] float m_KeyWidth = 0.085f;
-        [SerializeField] float m_KeyGap = 0.006f;
+        [SerializeField] float m_MinKeyWidth = 0.035f;
+        [Tooltip("Espaço mínimo entre duas teclas vizinhas.")]
+        [SerializeField] float m_MinKeyGap = 0.025f;
         [SerializeField] float m_KeyLength = 0.20f;
         [SerializeField] float m_KeyHeight = 0.025f;
 
         [Header("Aparência")]
         [SerializeField] KeyPalette m_Palette;
         [SerializeField] Material m_KeyMaterial;
-        [SerializeField] bool m_ShowBlackKeys = true;
 
         [Header("Som")]
         [SerializeField] bool m_ClickOnPress = true;
@@ -30,25 +38,26 @@ namespace Pianinho
 
         readonly List<PianoKey> m_Keys = new List<PianoKey>();
         Transform m_KeysRoot;
-        Transform m_DecorRoot;
         AudioSource m_Audio;
         AudioClip m_Click;
         Material m_RuntimeMaterial;
         int m_BuiltCount = -1;
         float m_BuiltDepth = -1f;
+        float m_LaidRadius = -1f, m_LaidAngle = -1f, m_LaidTilt = -1f;
 
         public IReadOnlyList<PianoKey> keys => m_Keys;
         public KeyPalette palette => m_Palette != null ? m_Palette : KeyPalette.Default;
 
-        /// <summary>Largura total das teclas, em metros.</summary>
-        public float width => m_Keys.Count * m_KeyWidth + Mathf.Max(0, m_Keys.Count - 1) * m_KeyGap;
+        /// <summary>Largura atual de cada tecla, em metros.</summary>
+        public float keyWidth { get; private set; }
 
         public float keyLength => m_KeyLength;
 
         /// <summary>Uma tecla foi tocada até o fim. Informa qual tecla e com qual mão.</summary>
         public event Action<PianoKey, InteractorHandedness> KeyPressed;
         public event Action<PianoKey> KeyReleased;
-        /// <summary>O teclado foi reconstruído (por exemplo, mudou o número de teclas).</summary>
+
+        /// <summary>As teclas foram recriadas ou mudaram de lugar (número, raio, abertura ou inclinação).</summary>
         public event Action Rebuilt;
 
         void OnEnable()
@@ -71,6 +80,10 @@ namespace Pianinho
         {
             if (config.keyCount != m_BuiltCount || !Mathf.Approximately(config.pressDepth, m_BuiltDepth))
                 Build();
+            else if (!Mathf.Approximately(config.keyboardDistance, m_LaidRadius)
+                     || !Mathf.Approximately(config.arcAngle, m_LaidAngle)
+                     || !Mathf.Approximately(config.keyTilt, m_LaidTilt))
+                Layout();
         }
 
         /// <summary>Recria as teclas a partir da sessão atual.</summary>
@@ -79,7 +92,11 @@ namespace Pianinho
             var config = Session.Current;
             var count = Mathf.Clamp(config.keyCount, SessionConfig.MinKeys, SessionConfig.MaxKeys);
 
-            EnsureRoots();
+            if (m_KeysRoot == null)
+            {
+                m_KeysRoot = new GameObject("Keys").transform;
+                m_KeysRoot.SetParent(transform, false);
+            }
             foreach (var key in m_Keys)
             {
                 key.Pressed -= OnKeyPressed;
@@ -87,31 +104,57 @@ namespace Pianinho
                 Destroy(key.gameObject);
             }
             m_Keys.Clear();
-            for (var i = m_DecorRoot.childCount - 1; i >= 0; i--)
-                Destroy(m_DecorRoot.GetChild(i).gameObject);
-
-            var material = GetMaterial();
-            var size = new Vector3(m_KeyWidth, m_KeyHeight, m_KeyLength);
-            var totalWidth = count * m_KeyWidth + (count - 1) * m_KeyGap;
-            var startX = -totalWidth * 0.5f + m_KeyWidth * 0.5f;
 
             for (var i = 0; i < count; i++)
             {
                 var go = new GameObject();
                 go.transform.SetParent(m_KeysRoot, false);
-                // A superfície das teclas fica em y = 0 do teclado.
-                go.transform.localPosition = new Vector3(startX + i * (m_KeyWidth + m_KeyGap), -config.pressDepth, 0f);
                 var key = go.AddComponent<PianoKey>();
-                key.Setup(i, size, config.pressDepth, palette, material);
                 key.Pressed += OnKeyPressed;
                 key.Released += OnKeyReleased;
                 m_Keys.Add(key);
             }
 
-            BuildDecor(count, totalWidth, startX, material);
-
             m_BuiltCount = count;
             m_BuiltDepth = config.pressDepth;
+            Layout();
+        }
+
+        /// <summary>Reposiciona as teclas no arco sem recriá-las.</summary>
+        public void Layout()
+        {
+            var config = Session.Current;
+            var count = m_Keys.Count;
+            if (count == 0)
+                return;
+
+            var radius = config.keyboardDistance;
+            var arc = config.arcAngle;
+            var step = count > 1 ? arc / (count - 1) : 0f;
+
+            // Distância entre os centros de duas teclas vizinhas (corda do arco).
+            var spacing = count > 1 ? 2f * radius * Mathf.Sin(step * 0.5f * Mathf.Deg2Rad) : m_KeyWidth + m_MinKeyGap;
+            keyWidth = Mathf.Clamp(spacing - m_MinKeyGap, m_MinKeyWidth, m_KeyWidth);
+
+            var size = new Vector3(keyWidth, m_KeyHeight, m_KeyLength);
+            var material = GetMaterial();
+            for (var i = 0; i < count; i++)
+            {
+                var angle = count > 1 ? -arc * 0.5f + step * i : 0f;
+                // Virada para o centro (yaw) e inclinada com a borda de trás para cima (pitch negativo).
+                var rotation = Quaternion.Euler(0f, angle, 0f) * Quaternion.Euler(-config.keyTilt, 0f, 0f);
+                var surfaceCenter = Quaternion.Euler(0f, angle, 0f) * new Vector3(0f, 0f, radius);
+                // O objeto da tecla fica pressDepth abaixo da superfície, ao longo da normal da tecla.
+                var keyRoot = surfaceCenter - rotation * Vector3.up * config.pressDepth;
+
+                var key = m_Keys[i];
+                key.transform.SetLocalPositionAndRotation(keyRoot, rotation);
+                key.Setup(i, size, config.pressDepth, palette, material);
+            }
+
+            m_LaidRadius = radius;
+            m_LaidAngle = arc;
+            m_LaidTilt = config.keyTilt;
             Rebuilt?.Invoke();
         }
 
@@ -120,62 +163,6 @@ namespace Pianinho
         {
             foreach (var key in m_Keys)
                 key.SetState(state);
-        }
-
-        void BuildDecor(int count, float totalWidth, float startX, Material material)
-        {
-            // Base e trilho traseiro: dão a leitura de "piano" e um limite físico às teclas.
-            var baseHeight = 0.02f;
-            CreateBox("Base", new Vector3(0f, -m_KeyHeight - baseHeight * 0.5f - 0.002f, 0.01f),
-                new Vector3(totalWidth + 0.05f, baseHeight, m_KeyLength + 0.06f), palette.body, material);
-            CreateBox("Back Rail", new Vector3(0f, 0.012f - m_KeyHeight * 0.5f, m_KeyLength * 0.5f + 0.03f),
-                new Vector3(totalWidth + 0.05f, m_KeyHeight + 0.024f, 0.05f), palette.body, material);
-
-            if (!m_ShowBlackKeys)
-                return;
-
-            // Padrão de pretas a partir do Dó: entre Dó-Ré, Ré-Mi, Fá-Sol, Sol-Lá, Lá-Si.
-            var blackWidth = m_KeyWidth * 0.5f;
-            var blackLength = m_KeyLength * 0.45f;
-            var blackHeight = 0.014f;
-            for (var i = 0; i < count - 1; i++)
-            {
-                var degree = i % 7;
-                if (degree == 2 || degree == 6)
-                    continue;
-                var x = startX + i * (m_KeyWidth + m_KeyGap) + (m_KeyWidth + m_KeyGap) * 0.5f;
-                CreateBox($"Black {i + 1}", new Vector3(x, blackHeight * 0.5f, m_KeyLength * 0.5f - blackLength * 0.5f),
-                    new Vector3(blackWidth, blackHeight, blackLength), palette.blackKey, material);
-            }
-        }
-
-        void CreateBox(string boxName, Vector3 localPos, Vector3 size, Color color, Material material)
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = boxName;
-            Destroy(go.GetComponent<Collider>());
-            go.transform.SetParent(m_DecorRoot, false);
-            go.transform.localPosition = localPos;
-            go.transform.localScale = size;
-            var renderer = go.GetComponent<Renderer>();
-            renderer.sharedMaterial = material;
-            var block = new MaterialPropertyBlock();
-            block.SetColor("_BaseColor", color);
-            renderer.SetPropertyBlock(block);
-        }
-
-        void EnsureRoots()
-        {
-            if (m_KeysRoot == null)
-            {
-                m_KeysRoot = new GameObject("Keys").transform;
-                m_KeysRoot.SetParent(transform, false);
-            }
-            if (m_DecorRoot == null)
-            {
-                m_DecorRoot = new GameObject("Decor").transform;
-                m_DecorRoot.SetParent(transform, false);
-            }
         }
 
         Material GetMaterial()
@@ -210,12 +197,15 @@ namespace Pianinho
         {
             if (m_Audio == null)
             {
-                m_Audio = gameObject.AddComponent<AudioSource>();
+                var go = new GameObject("Click Audio");
+                go.transform.SetParent(transform, false);
+                m_Audio = go.AddComponent<AudioSource>();
                 m_Audio.playOnAwake = false;
                 m_Audio.spatialBlend = 0.6f;
             }
             m_Click ??= CreateClick();
-            m_Audio.transform.position = transform.position;
+            // O clique sai da posição da tecla tocada.
+            m_Audio.transform.position = position;
             m_Audio.PlayOneShot(m_Click, m_ClickVolume);
         }
 

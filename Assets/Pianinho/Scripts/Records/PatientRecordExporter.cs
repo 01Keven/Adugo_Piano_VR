@@ -210,6 +210,7 @@ namespace Pianinho
             "data", "hora", "paciente", "musica", "modo", "lado", "velocidade_pct", "batidas_por_trecho", "espera",
             "teclas", "concluida", "duracao_s", "trechos_tocados", "total_trechos", "pontos", "acertos", "erros",
             "precisao_pct", "reacao_media_s", "erros_tecla", "erros_mao", "adiantados", "arquivo_toques",
+            "raio_arco_cm", "abertura_arco_graus", "inclinacao_teclas_graus",
         };
 
         static void AppendSession(string path, SessionResults r, string pressesFile)
@@ -243,7 +244,10 @@ namespace Pianinho
                 Count(r, PressOutcome.WrongKey).ToString(s_Culture),
                 Count(r, PressOutcome.WrongHand).ToString(s_Culture),
                 Count(r, PressOutcome.TooEarly).ToString(s_Culture),
-                pressesFile);
+                pressesFile,
+                Num(c.keyboardDistance * 100, "0"),
+                Num(c.arcAngle, "0"),
+                Num(c.keyTilt, "0"));
 
             if (isNew)
                 File.WriteAllText(path, sb.ToString(), s_Utf8Bom);
@@ -266,6 +270,7 @@ namespace Pianinho
             sb.AppendLine($"Trecho:          {c.beatsPerSegment} batida(s) por toque");
             sb.AppendLine($"Espera:          {WaitName(c.waitRule)}");
             sb.AppendLine($"Teclas:          {c.keyCount}");
+            sb.AppendLine($"Arco:            raio {Num(c.keyboardDistance * 100, "0")} cm, abertura {Num(c.arcAngle, "0")}°, inclinação {Num(c.keyTilt, "0")}°");
             sb.AppendLine();
             sb.AppendLine("RESULTADO");
             sb.AppendLine(new string('-', 40));

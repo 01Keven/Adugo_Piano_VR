@@ -17,6 +17,7 @@ namespace Pianinho
 
         AudioSource[] m_Sources;
         SegmentEnvelope[] m_Envelopes;
+        readonly double[] m_ChannelEnd = new double[2];
         int m_Next;
 
         /// <summary>Quando (no relógio de áudio) termina o último trecho agendado.</summary>
@@ -68,9 +69,29 @@ namespace Pianinho
             var length = song.SegmentDuration(beatsPerSegment) / tempo;
             var clipStart = song.SegmentStart(segmentIndex, beatsPerSegment);
 
-            var source = m_Sources[m_Next];
-            var envelope = m_Envelopes[m_Next];
-            m_Next = (m_Next + 1) % m_Sources.Length;
+            // Usa um canal que esteja livre quando o trecho começar, para nunca cortar um trecho
+            // que ainda está tocando. Se nenhum estiver livre, a fila passou de um trecho, o que o
+            // jogo não deveria permitir: avisa e usa o que termina primeiro.
+            var channel = -1;
+            for (var i = 0; i < m_Sources.Length; i++)
+            {
+                var candidate = (m_Next + i) % m_Sources.Length;
+                if (m_ChannelEnd[candidate] <= start + 1e-4)
+                {
+                    channel = candidate;
+                    break;
+                }
+            }
+            if (channel < 0)
+            {
+                channel = m_ChannelEnd[0] <= m_ChannelEnd[1] ? 0 : 1;
+                Debug.LogWarning("Pianinho: mais de um trecho na fila; um trecho foi interrompido.", this);
+            }
+            m_Next = (channel + 1) % m_Sources.Length;
+
+            var source = m_Sources[channel];
+            var envelope = m_Envelopes[channel];
+            m_ChannelEnd[channel] = start + length;
 
             source.Stop();
             source.clip = song.clip;
@@ -90,6 +111,7 @@ namespace Pianinho
                 return;
             foreach (var source in m_Sources)
                 source.Stop();
+            m_ChannelEnd[0] = m_ChannelEnd[1] = 0;
             scheduledEndDsp = 0;
         }
     }

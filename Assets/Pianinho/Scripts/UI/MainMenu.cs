@@ -32,7 +32,10 @@ namespace Pianinho.UI
         [Header("Posição")]
         [SerializeField] float m_FrontDistance = 0.65f;
         [SerializeField] float m_FrontBelowHead = 0.12f;
-        [SerializeField] float m_SideGap = 0.28f;
+        [Tooltip("Durante a partida: quantos graus à esquerda do centro fica o painel com o Parar.")]
+        [SerializeField] float m_PlayingPanelAngle = 50f;
+        [Tooltip("Durante a partida: tamanho do painel com o Parar em relação ao menu.")]
+        [SerializeField] float m_PlayingPanelScale = 0.6f;
 
         RectTransform m_Canvas;
         readonly Dictionary<Page, RectTransform> m_Pages = new Dictionary<Page, RectTransform>();
@@ -60,6 +63,9 @@ namespace Pianinho.UI
         // Ajuste
         TextMeshProUGUI m_CalibrationHint;
         TextMeshProUGUI m_DepthLabel;
+        TextMeshProUGUI m_RadiusLabel;
+        TextMeshProUGUI m_ArcLabel;
+        TextMeshProUGUI m_TiltLabel;
 
         // Partida
         TextMeshProUGUI m_PlayingTitle;
@@ -181,12 +187,38 @@ namespace Pianinho.UI
         {
             if (m_Keyboard == null)
                 return;
-            // À esquerda do teclado, virado para o jogador e ao alcance da mão.
+            // O teclado é o centro do arco (abaixo da cabeça); as posições abaixo são relativas a ele.
             m_Canvas.SetParent(m_Keyboard.transform, false);
-            var halfHeight = m_Canvas.rect.height * 0.5f / UIFactory.PixelsPerMeter;
-            m_Canvas.localPosition = new Vector3(-(m_Keyboard.width * 0.5f + m_SideGap), halfHeight * 0.6f, 0.02f);
-            m_Canvas.localRotation = Quaternion.Euler(10f, -35f, 0f);
-            m_Canvas.localScale = Vector3.one / UIFactory.PixelsPerMeter;
+            var config = Session.Current;
+            var radius = config.keyboardDistance;
+            var eyeHeight = config.keyboardBelowHead;
+
+            float angle, distance, height, pitch, scale;
+            if (m_Page == Page.Playing)
+            {
+                // Painel pequeno com o Parar: à esquerda e mais alto que as teclas, ao alcance da mão e
+                // acima da linha de visão delas (a altura é medida a partir das teclas, que ficam
+                // eyeHeight abaixo dos olhos).
+                angle = -m_PlayingPanelAngle;
+                distance = radius * 0.8f;
+                height = eyeHeight * 0.7f;
+                pitch = 20f;
+                scale = m_PlayingPanelScale;
+            }
+            else
+            {
+                // Telas de ajuste: à frente, acima do arco, quase na altura dos olhos, para ajustar vendo
+                // as teclas logo abaixo (com o laser).
+                angle = 0f;
+                distance = radius + 0.25f;
+                height = eyeHeight - 0.05f;
+                pitch = 5f;
+                scale = 1f;
+            }
+
+            var direction = Quaternion.Euler(0f, angle, 0f);
+            m_Canvas.SetLocalPositionAndRotation(direction * new Vector3(0f, height, distance), direction * Quaternion.Euler(pitch, 0f, 0f));
+            m_Canvas.localScale = Vector3.one * (scale / UIFactory.PixelsPerMeter);
         }
 
         void OnKeyboardRebuilt()
@@ -338,8 +370,21 @@ namespace Pianinho.UI
 
             var distance = UIFactory.CreateRow(page);
             UIFactory.CreateLabel(distance, "Distância");
-            UIFactory.CreateButton(distance, "Perto", () => m_Calibration?.NudgeDistance(-1));
-            UIFactory.CreateButton(distance, "Longe", () => m_Calibration?.NudgeDistance(1));
+            UIFactory.CreateButton(distance, "Perto", () => m_Calibration?.NudgeDistance(-1), width: 96f);
+            m_RadiusLabel = UIFactory.CreateText(distance, "", 22f, FontStyles.Bold, UIFactory.RowHeight);
+            UIFactory.CreateButton(distance, "Longe", () => m_Calibration?.NudgeDistance(1), width: 96f);
+
+            var arc = UIFactory.CreateRow(page);
+            UIFactory.CreateLabel(arc, "Abertura");
+            UIFactory.CreateButton(arc, "-", () => m_Calibration?.NudgeArc(-1), width: 56f);
+            m_ArcLabel = UIFactory.CreateText(arc, "", 22f, FontStyles.Bold, UIFactory.RowHeight);
+            UIFactory.CreateButton(arc, "+", () => m_Calibration?.NudgeArc(1), width: 56f);
+
+            var tilt = UIFactory.CreateRow(page);
+            UIFactory.CreateLabel(tilt, "Inclinação");
+            UIFactory.CreateButton(tilt, "-", () => m_Calibration?.NudgeTilt(-1), width: 56f);
+            m_TiltLabel = UIFactory.CreateText(tilt, "", 22f, FontStyles.Bold, UIFactory.RowHeight);
+            UIFactory.CreateButton(tilt, "+", () => m_Calibration?.NudgeTilt(1), width: 56f);
 
             var depth = UIFactory.CreateRow(page);
             UIFactory.CreateLabel(depth, "Toque");
@@ -459,6 +504,9 @@ namespace Pianinho.UI
                     break;
                 case Page.Calibration:
                     m_DepthLabel.text = $"{Mathf.RoundToInt(config.pressDepth * 1000f)} mm";
+                    m_RadiusLabel.text = $"{Mathf.RoundToInt(config.keyboardDistance * 100f)} cm";
+                    m_ArcLabel.text = $"{Mathf.RoundToInt(config.arcAngle)}°";
+                    m_TiltLabel.text = $"{Mathf.RoundToInt(config.keyTilt)}°";
                     break;
                 case Page.Playing:
                     RefreshPlaying();

@@ -48,18 +48,11 @@ namespace Pianinho
             PlaceInFront();
         }
 
-        /// <summary>Coloca o teclado na frente da cabeça, usando a distância e a altura da sessão.</summary>
-        public void PlaceInFront()
-        {
-            if (head == null)
-                return;
-
-            var config = Session.Current;
-            var forward = FlatForward();
-            target.SetPositionAndRotation(
-                head.position + forward * config.keyboardDistance + Vector3.down * config.keyboardBelowHead,
-                Quaternion.LookRotation(forward, Vector3.up));
-        }
+        /// <summary>
+        /// Coloca o centro do arco logo abaixo da cabeça, virado para onde o jogador olha. O raio do
+        /// arco (<see cref="SessionConfig.keyboardDistance"/>) é aplicado pelo próprio teclado.
+        /// </summary>
+        public void PlaceInFront() => PlaceArcCenter(FlatForward());
 
         /// <summary>
         /// Calibra pela posição das mãos: o paciente estende as mãos onde é confortável tocar e
@@ -73,7 +66,7 @@ namespace Pianinho
 
             var sum = Vector3.zero;
             var found = 0;
-            foreach (var poke in FindObjectsByType<XRPokeInteractor>(FindObjectsSortMode.None))
+            foreach (var poke in FindObjectsByType<XRPokeInteractor>())
             {
                 if (!poke.isActiveAndEnabled || poke.handedness == InteractorHandedness.None)
                     continue;
@@ -85,14 +78,15 @@ namespace Pianinho
 
             var handsCenter = sum / found;
             var offset = handsCenter - head.position;
-            var forward = FlatForward();
+            var flat = new Vector3(offset.x, 0f, offset.z);
 
             var config = Session.Current;
-            // A superfície das teclas vai para onde estão as pontas dos dedos.
-            config.keyboardDistance = Vector3.Dot(offset, forward);
+            // O arco passa por onde estão as pontas dos dedos: o raio é a distância horizontal até
+            // elas, e a altura é a delas. O arco fica virado para a direção das mãos.
+            config.keyboardDistance = flat.magnitude;
             config.keyboardBelowHead = -offset.y;
             Session.NotifyChanged();
-            PlaceInFront();
+            PlaceArcCenter(flat.sqrMagnitude > 1e-4f ? flat.normalized : FlatForward());
             return true;
         }
 
@@ -104,28 +98,41 @@ namespace Pianinho
             ApplyFromSessionKeepingFacing();
         }
 
-        /// <summary>Afasta (positivo) ou aproxima (negativo) o teclado.</summary>
+        /// <summary>Afasta (positivo) ou aproxima (negativo) as teclas: muda o raio do arco.</summary>
         public void NudgeDistance(int steps)
         {
             Session.Current.keyboardDistance += steps * m_NudgeStep;
+            Session.NotifyChanged(); // o teclado reposiciona as teclas
+        }
+
+        /// <summary>Abre (positivo) ou fecha (negativo) o arco, em passos de 10 graus.</summary>
+        public void NudgeArc(int steps)
+        {
+            Session.Current.arcAngle += steps * 10f;
             Session.NotifyChanged();
-            ApplyFromSessionKeepingFacing();
+        }
+
+        /// <summary>Inclina mais (positivo) ou menos (negativo) as teclas, em passos de 5 graus.</summary>
+        public void NudgeTilt(int steps)
+        {
+            Session.Current.keyTilt += steps * 5f;
+            Session.NotifyChanged();
         }
 
         void ApplyFromSessionKeepingFacing()
         {
-            if (head == null)
-                return;
-            // Mantém a direção atual do teclado; só ajusta altura e distância.
+            // Mantém a direção atual do arco; só ajusta a altura.
             var forward = target.forward;
             forward.y = 0f;
-            if (forward.sqrMagnitude < 1e-4f)
-                forward = FlatForward();
-            forward.Normalize();
-            var config = Session.Current;
-            var headFlat = head.position;
+            PlaceArcCenter(forward.sqrMagnitude < 1e-4f ? FlatForward() : forward.normalized);
+        }
+
+        void PlaceArcCenter(Vector3 forward)
+        {
+            if (head == null)
+                return;
             target.SetPositionAndRotation(
-                headFlat + forward * config.keyboardDistance + Vector3.down * config.keyboardBelowHead,
+                head.position + Vector3.down * Session.Current.keyboardBelowHead,
                 Quaternion.LookRotation(forward, Vector3.up));
         }
 
