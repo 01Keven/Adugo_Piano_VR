@@ -34,7 +34,7 @@ Guia para entender onde cada coisa acontece e o que mexer quando algo der errado
 
 As teclas e o menu **não existem na cena fora do Play Mode**: são criados por código quando o jogo começa (`PianoKeyboard.Build` e `MainMenu.Build`). Por isso não adianta procurá-los na Hierarchy com o jogo parado.
 
-### Os scripts em uma frase
+### Scripts
 
 **Sessão**
 - `SessionConfig.cs` – Todas as opções da sessão, com valores padrão e limites (`Validate`). `Session.Current` é a sessão em uso; quem muda algo chama `Session.NotifyChanged()`, e quem precisa reagir escuta `Session.Changed`.
@@ -87,9 +87,8 @@ Regra geral: **as opções moram em `SessionConfig`**. Para mudar um valor padr�
 
 ---
 
-## 3. O caminho de um toque (passo a passo)
+## 3. Como está funcionando o toque (passo a passo)
 
-Entendendo este caminho, dá para achar quase qualquer problema de "a tecla não funciona" ou "o som não sai".
 
 1. **O dedo chega perto da tecla.** O `XRPokeInteractor` da mão ou do controle (no rig) entra no colisor da tecla. Em `PianoKey.cs`, `OnHoverEntered` guarda esse "dedo", e o `Update` afunda a parte visual conforme ele empurra.
 2. **O dedo passa da profundidade do toque** (`pressDepth`, padrão 15 mm). O XR Interaction Toolkit gera um "select" na tecla. Só o toque direto consegue isso por causa do `PokeOnlyFilter` e do `XRPokeFilter` (configurado em `PianoKey.Setup`, direção de toque perpendicular à face da tecla).
@@ -116,7 +115,7 @@ Entendendo este caminho, dá para achar quase qualquer problema de "a tecla não
 
 ---
 
-## 4. A música em trechos
+## 4. Música 
 
 - Cada música tem uma ficha `SongData` com **BPM** e **início da primeira batida** (`firstBeatOffset`). O trecho `n` começa em `firstBeatOffset + n × batidas_por_trecho × (60 / BPM)` segundos (`SongData.SegmentStart`).
 - `SegmentPlayer.Schedule` toca um trecho em um dos 2 canais, começando exatamente quando o anterior termina (relógio de áudio `AudioSettings.dspTime`). Por isso o jogo nunca deixa mais de um trecho na fila: com 2 canais, um tocando e um esperando.
