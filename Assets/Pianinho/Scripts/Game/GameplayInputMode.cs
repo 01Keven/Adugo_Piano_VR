@@ -6,8 +6,9 @@ using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 namespace Pianinho
 {
     /// <summary>
-    /// Durante a partida só vale o toque direto: esconde os lasers (near-far e teleporte) e desliga a
-    /// locomoção, para o paciente não se mover sem querer pelo joystick. Tudo volta ao sair da partida.
+    /// Durante a partida o jogador fica no lugar: desliga o teleporte e a locomoção pelo joystick, para
+    /// ninguém se mover sem querer. Os lasers continuam funcionando (menu, painel, Parar); as teclas já
+    /// ignoram laser e grip por conta própria (<see cref="PokeOnlyFilter"/>). Tudo volta ao sair da partida.
     /// </summary>
     public class GameplayInputMode : MonoBehaviour
     {
@@ -26,15 +27,16 @@ namespace Pianinho
             inGameplay = true;
 
             var root = m_Rig != null ? m_Rig : null;
-            foreach (var interactor in Find<NearFarInteractor>(root))
-                Hide(interactor.gameObject);
+            // Só o laser de teleporte some; os lasers de interação (near-far) continuam ligados.
             foreach (var interactor in Find<XRRayInteractor>(root))
-                Hide(interactor.gameObject);
+                if (interactor.name.Contains("Teleport"))
+                    Hide(interactor.gameObject);
             foreach (var provider in Find<LocomotionProvider>(root))
                 Disable(provider);
 
-            // O gerenciador de entrada dos controles do Starter Assets religa os lasers quando o
-            // joystick é usado; ele fica desligado durante a partida.
+            // O gerenciador de entrada dos controles do Starter Assets liga o modo teleporte pelo
+            // joystick (e troca os lasers por ele); fica desligado durante a partida. Desligá-lo não
+            // mexe nos lasers de interação.
             foreach (var behaviour in Find<MonoBehaviour>(root))
                 if (behaviour.GetType().Name == "ControllerInputActionManager")
                     Disable(behaviour);
@@ -75,6 +77,6 @@ namespace Pianinho
         }
 
         static T[] Find<T>(Transform root) where T : Component =>
-            root != null ? root.GetComponentsInChildren<T>(false) : FindObjectsByType<T>(FindObjectsSortMode.None);
+            root != null ? root.GetComponentsInChildren<T>(false) : FindObjectsByType<T>();
     }
 }

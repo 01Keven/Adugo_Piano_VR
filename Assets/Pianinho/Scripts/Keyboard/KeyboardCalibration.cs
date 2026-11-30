@@ -5,9 +5,9 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 namespace Pianinho
 {
     /// <summary>
-    /// Posiciona o teclado em relação à cabeça do jogador, para jogar sentado ou em pé.
-    /// A distância e a altura ficam na sessão (<see cref="SessionConfig.keyboardDistance"/> e
-    /// <see cref="SessionConfig.keyboardBelowHead"/>), então cada paciente pode ter a sua.
+    /// Posiciona o arco de teclas em relação à cabeça do jogador, para jogar sentado ou em pé.
+    /// A altura (<see cref="SessionConfig.keyboardBelowHead"/>) e o alcance usado ficam na sessão, então cada
+    /// participante tem os seus; a distância das teclas vem do alcance medido (<see cref="ReachMeasurement"/>).
     /// </summary>
     public class KeyboardCalibration : MonoBehaviour
     {
@@ -48,23 +48,16 @@ namespace Pianinho
             PlaceInFront();
         }
 
-        /// <summary>Coloca o teclado na frente da cabeça, usando a distância e a altura da sessão.</summary>
-        public void PlaceInFront()
-        {
-            if (head == null)
-                return;
-
-            var config = Session.Current;
-            var forward = FlatForward();
-            target.SetPositionAndRotation(
-                head.position + forward * config.keyboardDistance + Vector3.down * config.keyboardBelowHead,
-                Quaternion.LookRotation(forward, Vector3.up));
-        }
+        /// <summary>
+        /// Coloca o centro do arco logo abaixo da cabeça, virado para onde o jogador olha. O raio em cada
+        /// direção (<see cref="SessionConfig.RadiusAt"/>) é aplicado pelo próprio teclado.
+        /// </summary>
+        public void PlaceInFront() => PlaceArcCenter(FlatForward());
 
         /// <summary>
-        /// Calibra pela posição das mãos: o paciente estende as mãos onde é confortável tocar e
-        /// o teclado vai para ali. A distância e a altura resultantes ficam salvas na sessão.
-        /// Retorna falso se nenhuma mão ou controle estiver sendo rastreado.
+        /// Calibra pela posição das mãos: o participante põe as mãos na altura em que é confortável tocar,
+        /// e o arco vai para essa altura, virado para a direção das mãos. A distância das teclas continua
+        /// vindo do alcance medido. Retorna falso se nenhuma mão ou controle estiver sendo rastreado.
         /// </summary>
         public bool CalibrateToHands()
         {
@@ -73,7 +66,7 @@ namespace Pianinho
 
             var sum = Vector3.zero;
             var found = 0;
-            foreach (var poke in FindObjectsByType<XRPokeInteractor>(FindObjectsSortMode.None))
+            foreach (var poke in FindObjectsByType<XRPokeInteractor>())
             {
                 if (!poke.isActiveAndEnabled || poke.handedness == InteractorHandedness.None)
                     continue;
@@ -85,14 +78,13 @@ namespace Pianinho
 
             var handsCenter = sum / found;
             var offset = handsCenter - head.position;
-            var forward = FlatForward();
+            var flat = new Vector3(offset.x, 0f, offset.z);
 
             var config = Session.Current;
-            // A superfície das teclas vai para onde estão as pontas dos dedos.
-            config.keyboardDistance = Vector3.Dot(offset, forward);
+            // A altura das teclas é a das pontas dos dedos (respeitando o limite de segurança).
             config.keyboardBelowHead = -offset.y;
             Session.NotifyChanged();
-            PlaceInFront();
+            PlaceArcCenter(flat.sqrMagnitude > 1e-4f ? flat.normalized : FlatForward());
             return true;
         }
 
@@ -104,28 +96,50 @@ namespace Pianinho
             ApplyFromSessionKeepingFacing();
         }
 
-        /// <summary>Afasta (positivo) ou aproxima (negativo) o teclado.</summary>
-        public void NudgeDistance(int steps)
+        /// <summary>Usa mais (positivo) ou menos (negativo) do alcance medido, em passos de 5%.</summary>
+        public void NudgeReachUse(int steps)
         {
-            Session.Current.keyboardDistance += steps * m_NudgeStep;
+            var config = Session.Current;
+            config.reachUse = Mathf.Round((config.reachUse + steps * 0.05f) * 20f) / 20f;
+            Session.NotifyChanged(); // o teclado reposiciona as teclas
+        }
+
+        /// <summary>Muda o limite de quão baixo as teclas podem ficar, em passos de 5 cm.</summary>
+        public void NudgeHeightLimit(int steps)
+        {
+            Session.Current.maxBelowHead += steps * 0.05f;
             Session.NotifyChanged();
-            ApplyFromSessionKeepingFacing();
+            ApplyFromSessionKeepingFacing(); // se o novo limite ficar acima das teclas, elas sobem junto
+        }
+
+        /// <summary>Abre (positivo) ou fecha (negativo) o arco, em passos de 10 graus.</summary>
+        public void NudgeArc(int steps)
+        {
+            Session.Current.arcAngle += steps * 10f;
+            Session.NotifyChanged();
+        }
+
+        /// <summary>Inclina mais (positivo) ou menos (negativo) as teclas, em passos de 5 graus.</summary>
+        public void NudgeTilt(int steps)
+        {
+            Session.Current.keyTilt += steps * 5f;
+            Session.NotifyChanged();
         }
 
         void ApplyFromSessionKeepingFacing()
         {
-            if (head == null)
-                return;
-            // Mantém a direção atual do teclado; só ajusta altura e distância.
+            // Mantém a direção atual do arco; só ajusta a altura.
             var forward = target.forward;
             forward.y = 0f;
-            if (forward.sqrMagnitude < 1e-4f)
-                forward = FlatForward();
-            forward.Normalize();
-            var config = Session.Current;
-            var headFlat = head.position;
+            PlaceArcCenter(forward.sqrMagnitude < 1e-4f ? FlatForward() : forward.normalized);
+        }
+
+        void PlaceArcCenter(Vector3 forward)
+        {
+            if (head == null)
+                return;
             target.SetPositionAndRotation(
-                headFlat + forward * config.keyboardDistance + Vector3.down * config.keyboardBelowHead,
+                head.position + Vector3.down * Session.Current.keyboardBelowHead,
                 Quaternion.LookRotation(forward, Vector3.up));
         }
 

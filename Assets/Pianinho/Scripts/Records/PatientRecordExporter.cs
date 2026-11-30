@@ -210,6 +210,9 @@ namespace Pianinho
             "data", "hora", "paciente", "musica", "modo", "lado", "velocidade_pct", "batidas_por_trecho", "espera",
             "teclas", "concluida", "duracao_s", "trechos_tocados", "total_trechos", "pontos", "acertos", "erros",
             "precisao_pct", "reacao_media_s", "erros_tecla", "erros_mao", "adiantados", "arquivo_toques",
+            "raio_arco_cm", "abertura_arco_graus", "inclinacao_teclas_graus",
+            "alcance_medido", "alcance_frente_cm", "alcance_esquerda_cm", "alcance_direita_cm",
+            "alcance_usado_pct", "altura_teclas_cm", "limite_baixo_cm",
         };
 
         static void AppendSession(string path, SessionResults r, string pressesFile)
@@ -243,7 +246,17 @@ namespace Pianinho
                 Count(r, PressOutcome.WrongKey).ToString(s_Culture),
                 Count(r, PressOutcome.WrongHand).ToString(s_Culture),
                 Count(r, PressOutcome.TooEarly).ToString(s_Culture),
-                pressesFile);
+                pressesFile,
+                Num(c.RadiusAt(0f) * 100, "0"),
+                Num(c.arcAngle, "0"),
+                Num(c.keyTilt, "0"),
+                c.reachMeasured ? "sim" : "não",
+                Num(c.reachForward * 100, "0"),
+                Num(c.reachLeft * 100, "0"),
+                Num(c.reachRight * 100, "0"),
+                Num(c.reachUse * 100, "0"),
+                Num(c.keyboardBelowHead * 100, "0"),
+                Num(c.maxBelowHead * 100, "0"));
 
             if (isNew)
                 File.WriteAllText(path, sb.ToString(), s_Utf8Bom);
@@ -266,6 +279,10 @@ namespace Pianinho
             sb.AppendLine($"Trecho:          {c.beatsPerSegment} batida(s) por toque");
             sb.AppendLine($"Espera:          {WaitName(c.waitRule)}");
             sb.AppendLine($"Teclas:          {c.keyCount}");
+            sb.AppendLine($"Alcance:         frente {Num(c.reachForward * 100, "0")} cm, esquerda {Num(c.reachLeft * 100, "0")} cm, direita {Num(c.reachRight * 100, "0")} cm{(c.reachMeasured ? "" : " (padrão, não medido)")}");
+            sb.AppendLine($"Alcance usado:   {Num(c.reachUse * 100, "0")}%");
+            sb.AppendLine($"Arco:            raio à frente {Num(c.RadiusAt(0f) * 100, "0")} cm, abertura {Num(c.arcAngle, "0")}°, inclinação {Num(c.keyTilt, "0")}°");
+            sb.AppendLine($"Altura:          teclas {Num(c.keyboardBelowHead * 100, "0")} cm abaixo da cabeça (limite {Num(c.maxBelowHead * 100, "0")} cm)");
             sb.AppendLine();
             sb.AppendLine("RESULTADO");
             sb.AppendLine(new string('-', 40));

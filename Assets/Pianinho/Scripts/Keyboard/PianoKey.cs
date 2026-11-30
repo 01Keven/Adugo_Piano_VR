@@ -19,6 +19,7 @@ namespace Pianinho
     {
         [SerializeField] Transform m_Visual;
         [SerializeField] Renderer m_Renderer;
+        [SerializeField] Transform m_Base;
 
         public int index { get; private set; }
         public KeyState state { get; private set; } = KeyState.Idle;
@@ -65,6 +66,24 @@ namespace Pianinho
             m_Visual.localScale = size;
             m_VisualRestY = depth - m_HalfSize.y;
             m_Visual.localPosition = new Vector3(0f, m_VisualRestY, 0f);
+
+            // Base fixa logo abaixo de onde a tecla chega quando afundada: cada tecla é uma peça solta.
+            if (m_Base == null)
+            {
+                var keyBase = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                keyBase.name = "Base";
+                Destroy(keyBase.GetComponent<Collider>());
+                keyBase.transform.SetParent(transform, false);
+                m_Base = keyBase.transform;
+                var baseRenderer = keyBase.GetComponent<Renderer>();
+                baseRenderer.sharedMaterial = material;
+                var block = new MaterialPropertyBlock();
+                block.SetColor(s_BaseColor, m_Palette.body);
+                baseRenderer.SetPropertyBlock(block);
+            }
+            const float baseThickness = 0.012f, baseMargin = 0.016f;
+            m_Base.localScale = new Vector3(size.x + baseMargin, baseThickness, size.z + baseMargin);
+            m_Base.localPosition = new Vector3(0f, -size.y - 0.002f - baseThickness * 0.5f, 0f);
 
             // Colisor cobre a tecla e um pouco acima dela, para o toque ser detectado ao se aproximar.
             var box = GetComponent<BoxCollider>();
