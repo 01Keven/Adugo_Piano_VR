@@ -63,9 +63,13 @@ namespace Pianinho.UI
         // Ajuste
         TextMeshProUGUI m_CalibrationHint;
         TextMeshProUGUI m_DepthLabel;
-        TextMeshProUGUI m_RadiusLabel;
+        TextMeshProUGUI m_ReachLabel;
+        TextMeshProUGUI m_ReachUseLabel;
+        TextMeshProUGUI m_HeightLimitLabel;
         TextMeshProUGUI m_ArcLabel;
         TextMeshProUGUI m_TiltLabel;
+        Button m_MeasureButton;
+        ReachMeasurement m_Reach;
 
         // Partida
         TextMeshProUGUI m_PlayingTitle;
@@ -102,6 +106,7 @@ namespace Pianinho.UI
                 m_Game = FindAnyObjectByType<RhythmGame>();
             if (m_Exporter == null)
                 m_Exporter = FindAnyObjectByType<PatientRecordExporter>();
+            m_Reach = FindAnyObjectByType<ReachMeasurement>();
 
             LoadSongs();
             Build();
@@ -117,6 +122,11 @@ namespace Pianinho.UI
             }
             if (m_Keyboard != null)
                 m_Keyboard.Rebuilt += OnKeyboardRebuilt;
+            if (m_Reach != null)
+            {
+                m_Reach.Progress += OnReachProgress;
+                m_Reach.Finished += OnReachFinished;
+            }
         }
 
         void OnDisable()
@@ -129,6 +139,11 @@ namespace Pianinho.UI
             }
             if (m_Keyboard != null)
                 m_Keyboard.Rebuilt -= OnKeyboardRebuilt;
+            if (m_Reach != null)
+            {
+                m_Reach.Progress -= OnReachProgress;
+                m_Reach.Finished -= OnReachFinished;
+            }
         }
 
         System.Collections.IEnumerator Start()
@@ -190,7 +205,7 @@ namespace Pianinho.UI
             // O teclado é o centro do arco (abaixo da cabeça); as posições abaixo são relativas a ele.
             m_Canvas.SetParent(m_Keyboard.transform, false);
             var config = Session.Current;
-            var radius = config.keyboardDistance;
+            var radius = m_Page == Page.Playing ? config.RadiusAt(-m_PlayingPanelAngle) : config.RadiusAt(0f);
             var eyeHeight = config.keyboardBelowHead;
 
             float angle, distance, height, pitch, scale;
@@ -351,7 +366,7 @@ namespace Pianinho.UI
         {
             UIFactory.CreateText(page, "Ajuste do teclado", 30f, FontStyles.Bold, 44f);
             m_CalibrationHint = UIFactory.CreateText(page,
-                "Estenda as mãos onde for confortável tocar e toque em \"Pelas mãos\". Depois ajuste se precisar.",
+                "Toque em \"Medir\" e estique os braços o máximo que for confortável, para a frente e para os lados. Depois ponha as mãos na altura de tocar e toque em \"Pelas mãos\".",
                 19f, FontStyles.Normal, 56f, color: UIFactory.MutedTextColor);
 
             var place = UIFactory.CreateRow(page);
@@ -368,11 +383,23 @@ namespace Pianinho.UI
             UIFactory.CreateButton(height, "Descer", () => m_Calibration?.NudgeHeight(-1));
             UIFactory.CreateButton(height, "Subir", () => m_Calibration?.NudgeHeight(1));
 
-            var distance = UIFactory.CreateRow(page);
-            UIFactory.CreateLabel(distance, "Distância");
-            UIFactory.CreateButton(distance, "Perto", () => m_Calibration?.NudgeDistance(-1), width: 96f);
-            m_RadiusLabel = UIFactory.CreateText(distance, "", 22f, FontStyles.Bold, UIFactory.RowHeight);
-            UIFactory.CreateButton(distance, "Longe", () => m_Calibration?.NudgeDistance(1), width: 96f);
+            var reach = UIFactory.CreateRow(page);
+            UIFactory.CreateLabel(reach, "Alcance");
+            m_MeasureButton = UIFactory.CreateButton(reach, "Medir", StartReachMeasurement);
+            UIFactory.CreateButton(reach, "Resetar", ResetReach, UIFactory.UnselectedColor);
+            m_ReachLabel = UIFactory.CreateText(page, "", 17f, FontStyles.Normal, 44f, color: UIFactory.MutedTextColor);
+
+            var reachUse = UIFactory.CreateRow(page);
+            UIFactory.CreateLabel(reachUse, "Alcance usado");
+            UIFactory.CreateButton(reachUse, "-", () => m_Calibration?.NudgeReachUse(-1), width: 56f);
+            m_ReachUseLabel = UIFactory.CreateText(reachUse, "", 22f, FontStyles.Bold, UIFactory.RowHeight);
+            UIFactory.CreateButton(reachUse, "+", () => m_Calibration?.NudgeReachUse(1), width: 56f);
+
+            var limit = UIFactory.CreateRow(page);
+            UIFactory.CreateLabel(limit, "Limite baixo");
+            UIFactory.CreateButton(limit, "-", () => m_Calibration?.NudgeHeightLimit(-1), width: 56f);
+            m_HeightLimitLabel = UIFactory.CreateText(limit, "", 18f, FontStyles.Bold, UIFactory.RowHeight);
+            UIFactory.CreateButton(limit, "+", () => m_Calibration?.NudgeHeightLimit(1), width: 56f);
 
             var arc = UIFactory.CreateRow(page);
             UIFactory.CreateLabel(arc, "Abertura");
@@ -457,6 +484,52 @@ namespace Pianinho.UI
             Session.NotifyChanged();
         }
 
+        void StartReachMeasurement()
+        {
+            if (m_Reach == null)
+            {
+                m_CalibrationHint.text = "Medição de alcance indisponível nesta cena.";
+                return;
+            }
+            m_Reach.StartMeasuring();
+        }
+
+        void ResetReach()
+        {
+            if (m_Reach == null)
+                return;
+            m_Reach.ResetToDefault();
+            m_MeasureButton.interactable = true;
+            m_CalibrationHint.text = "Alcance voltou para o padrão. Toque em \"Medir\" para medir de novo.";
+            Refresh();
+        }
+
+        void OnReachProgress(float secondsLeft, ReachMeasurement.Result best)
+        {
+            if (m_ReachLabel == null)
+                return;
+            m_ReachLabel.text = $"Estique os braços... {Mathf.CeilToInt(secondsLeft)} s\n" +
+                                $"frente {Cm(best.forward)} · esq {Cm(best.left)} · dir {Cm(best.right)}";
+            m_MeasureButton.interactable = false;
+        }
+
+        void OnReachFinished(ReachMeasurement.Result result)
+        {
+            m_MeasureButton.interactable = true;
+            m_CalibrationHint.text = result.any
+                ? "Alcance medido. Ajuste \"Alcance usado\" para aproximar ou afastar as teclas."
+                : "Nenhuma mão ou controle rastreado. Tente medir de novo.";
+            Refresh();
+        }
+
+        static string Cm(float meters) => meters > 0f ? $"{Mathf.RoundToInt(meters * 100f)}" : "-";
+
+        static string ReachText(SessionConfig c)
+        {
+            var values = $"frente {Cm(c.reachForward)} · esq {Cm(c.reachLeft)} · dir {Cm(c.reachRight)} cm";
+            return c.reachMeasured ? values : $"Padrão (não medido)\n{values}";
+        }
+
         void StartGame()
         {
             var song = SelectedSong;
@@ -504,7 +577,10 @@ namespace Pianinho.UI
                     break;
                 case Page.Calibration:
                     m_DepthLabel.text = $"{Mathf.RoundToInt(config.pressDepth * 1000f)} mm";
-                    m_RadiusLabel.text = $"{Mathf.RoundToInt(config.keyboardDistance * 100f)} cm";
+                    if (m_Reach == null || !m_Reach.isMeasuring)
+                        m_ReachLabel.text = ReachText(config);
+                    m_ReachUseLabel.text = $"{Mathf.RoundToInt(config.reachUse * 100f)}%";
+                    m_HeightLimitLabel.text = $"até {Mathf.RoundToInt(config.maxBelowHead * 100f)} cm abaixo";
                     m_ArcLabel.text = $"{Mathf.RoundToInt(config.arcAngle)}°";
                     m_TiltLabel.text = $"{Mathf.RoundToInt(config.keyTilt)}°";
                     break;

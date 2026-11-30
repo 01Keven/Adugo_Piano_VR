@@ -10,8 +10,8 @@ namespace Pianinho
     /// Teclas soltas, com cara de tecla de piano, dispostas em arco ao redor do jogador.
     /// <list type="bullet">
     /// <item>Este objeto é o centro do arco: fica logo abaixo da cabeça e olha para +Z (para a frente).</item>
-    /// <item>O raio é <see cref="SessionConfig.keyboardDistance"/>, a abertura é <see cref="SessionConfig.arcAngle"/>
-    /// e o número de teclas é <see cref="SessionConfig.keyCount"/>.</item>
+    /// <item>O raio em cada direção vem do alcance medido (<see cref="SessionConfig.RadiusAt"/>), a abertura é
+    /// <see cref="SessionConfig.arcAngle"/> e o número de teclas é <see cref="SessionConfig.keyCount"/>.</item>
     /// <item>Cada tecla é virada para o centro e inclinada <see cref="SessionConfig.keyTilt"/> graus, com a
     /// borda de trás mais alta, para o jogador ver a face dela de frente.</item>
     /// </list>
@@ -43,7 +43,11 @@ namespace Pianinho
         Material m_RuntimeMaterial;
         int m_BuiltCount = -1;
         float m_BuiltDepth = -1f;
-        float m_LaidRadius = -1f, m_LaidAngle = -1f, m_LaidTilt = -1f;
+        (float, float, float, float, float, float) m_LaidKey;
+
+        /// <summary>O que define a posição das teclas; se mudar, as teclas são reposicionadas.</summary>
+        static (float, float, float, float, float, float) LayoutKey(SessionConfig c) =>
+            (c.reachForward, c.reachLeft, c.reachRight, c.reachUse, c.arcAngle, c.keyTilt);
 
         public IReadOnlyList<PianoKey> keys => m_Keys;
         public KeyPalette palette => m_Palette != null ? m_Palette : KeyPalette.Default;
@@ -80,9 +84,7 @@ namespace Pianinho
         {
             if (config.keyCount != m_BuiltCount || !Mathf.Approximately(config.pressDepth, m_BuiltDepth))
                 Build();
-            else if (!Mathf.Approximately(config.keyboardDistance, m_LaidRadius)
-                     || !Mathf.Approximately(config.arcAngle, m_LaidAngle)
-                     || !Mathf.Approximately(config.keyTilt, m_LaidTilt))
+            else if (LayoutKey(config) != m_LaidKey)
                 Layout();
         }
 
@@ -128,12 +130,11 @@ namespace Pianinho
             if (count == 0)
                 return;
 
-            var radius = config.keyboardDistance;
             var arc = config.arcAngle;
             var step = count > 1 ? arc / (count - 1) : 0f;
 
-            // Distância entre os centros de duas teclas vizinhas (corda do arco).
-            var spacing = count > 1 ? 2f * radius * Mathf.Sin(step * 0.5f * Mathf.Deg2Rad) : m_KeyWidth + m_MinKeyGap;
+            // Distância entre os centros de duas teclas vizinhas (corda do arco), no ponto mais apertado.
+            var spacing = count > 1 ? 2f * config.MinRadiusInArc * Mathf.Sin(step * 0.5f * Mathf.Deg2Rad) : m_KeyWidth + m_MinKeyGap;
             keyWidth = Mathf.Clamp(spacing - m_MinKeyGap, m_MinKeyWidth, m_KeyWidth);
 
             var size = new Vector3(keyWidth, m_KeyHeight, m_KeyLength);
@@ -143,7 +144,8 @@ namespace Pianinho
                 var angle = count > 1 ? -arc * 0.5f + step * i : 0f;
                 // Virada para o centro (yaw) e inclinada com a borda de trás para cima (pitch negativo).
                 var rotation = Quaternion.Euler(0f, angle, 0f) * Quaternion.Euler(-config.keyTilt, 0f, 0f);
-                var surfaceCenter = Quaternion.Euler(0f, angle, 0f) * new Vector3(0f, 0f, radius);
+                // Cada direção usa o próprio alcance: o arco pode ficar levemente assimétrico.
+                var surfaceCenter = Quaternion.Euler(0f, angle, 0f) * new Vector3(0f, 0f, config.RadiusAt(angle));
                 // O objeto da tecla fica pressDepth abaixo da superfície, ao longo da normal da tecla.
                 var keyRoot = surfaceCenter - rotation * Vector3.up * config.pressDepth;
 
@@ -152,9 +154,7 @@ namespace Pianinho
                 key.Setup(i, size, config.pressDepth, palette, material);
             }
 
-            m_LaidRadius = radius;
-            m_LaidAngle = arc;
-            m_LaidTilt = config.keyTilt;
+            m_LaidKey = LayoutKey(config);
             Rebuilt?.Invoke();
         }
 

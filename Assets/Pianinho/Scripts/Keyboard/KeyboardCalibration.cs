@@ -5,9 +5,9 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 namespace Pianinho
 {
     /// <summary>
-    /// Posiciona o teclado em relação à cabeça do jogador, para jogar sentado ou em pé.
-    /// A distância e a altura ficam na sessão (<see cref="SessionConfig.keyboardDistance"/> e
-    /// <see cref="SessionConfig.keyboardBelowHead"/>), então cada paciente pode ter a sua.
+    /// Posiciona o arco de teclas em relação à cabeça do jogador, para jogar sentado ou em pé.
+    /// A altura (<see cref="SessionConfig.keyboardBelowHead"/>) e o alcance usado ficam na sessão, então cada
+    /// participante tem os seus; a distância das teclas vem do alcance medido (<see cref="ReachMeasurement"/>).
     /// </summary>
     public class KeyboardCalibration : MonoBehaviour
     {
@@ -49,15 +49,15 @@ namespace Pianinho
         }
 
         /// <summary>
-        /// Coloca o centro do arco logo abaixo da cabeça, virado para onde o jogador olha. O raio do
-        /// arco (<see cref="SessionConfig.keyboardDistance"/>) é aplicado pelo próprio teclado.
+        /// Coloca o centro do arco logo abaixo da cabeça, virado para onde o jogador olha. O raio em cada
+        /// direção (<see cref="SessionConfig.RadiusAt"/>) é aplicado pelo próprio teclado.
         /// </summary>
         public void PlaceInFront() => PlaceArcCenter(FlatForward());
 
         /// <summary>
-        /// Calibra pela posição das mãos: o paciente estende as mãos onde é confortável tocar e
-        /// o teclado vai para ali. A distância e a altura resultantes ficam salvas na sessão.
-        /// Retorna falso se nenhuma mão ou controle estiver sendo rastreado.
+        /// Calibra pela posição das mãos: o participante põe as mãos na altura em que é confortável tocar,
+        /// e o arco vai para essa altura, virado para a direção das mãos. A distância das teclas continua
+        /// vindo do alcance medido. Retorna falso se nenhuma mão ou controle estiver sendo rastreado.
         /// </summary>
         public bool CalibrateToHands()
         {
@@ -81,9 +81,7 @@ namespace Pianinho
             var flat = new Vector3(offset.x, 0f, offset.z);
 
             var config = Session.Current;
-            // O arco passa por onde estão as pontas dos dedos: o raio é a distância horizontal até
-            // elas, e a altura é a delas. O arco fica virado para a direção das mãos.
-            config.keyboardDistance = flat.magnitude;
+            // A altura das teclas é a das pontas dos dedos (respeitando o limite de segurança).
             config.keyboardBelowHead = -offset.y;
             Session.NotifyChanged();
             PlaceArcCenter(flat.sqrMagnitude > 1e-4f ? flat.normalized : FlatForward());
@@ -98,11 +96,20 @@ namespace Pianinho
             ApplyFromSessionKeepingFacing();
         }
 
-        /// <summary>Afasta (positivo) ou aproxima (negativo) as teclas: muda o raio do arco.</summary>
-        public void NudgeDistance(int steps)
+        /// <summary>Usa mais (positivo) ou menos (negativo) do alcance medido, em passos de 5%.</summary>
+        public void NudgeReachUse(int steps)
         {
-            Session.Current.keyboardDistance += steps * m_NudgeStep;
+            var config = Session.Current;
+            config.reachUse = Mathf.Round((config.reachUse + steps * 0.05f) * 20f) / 20f;
             Session.NotifyChanged(); // o teclado reposiciona as teclas
+        }
+
+        /// <summary>Muda o limite de quão baixo as teclas podem ficar, em passos de 5 cm.</summary>
+        public void NudgeHeightLimit(int steps)
+        {
+            Session.Current.maxBelowHead += steps * 0.05f;
+            Session.NotifyChanged();
+            ApplyFromSessionKeepingFacing(); // se o novo limite ficar acima das teclas, elas sobem junto
         }
 
         /// <summary>Abre (positivo) ou fecha (negativo) o arco, em passos de 10 graus.</summary>
