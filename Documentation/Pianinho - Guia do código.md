@@ -1,8 +1,6 @@
 # Pianinho – Guia do código
 
-Guia para entender onde cada coisa acontece e o que mexer quando algo der errado (por exemplo, no teste com o óculos). Vale para a branch `pianinho-v1`, Unity 6000.6.4f1.
-
-Todo o código do Pianinho fica em `Assets/Pianinho/Scripts`, no namespace `Pianinho`. Os scripts são comentados em português: ao abrir um arquivo, comece pelo comentário logo acima da classe.
+Guia para entender onde cada coisa acontece e o que mexer quando algo der errado. Versão da brabch `pianinho-v1`, Unity 6000.6.4f1.
 
 ---
 
