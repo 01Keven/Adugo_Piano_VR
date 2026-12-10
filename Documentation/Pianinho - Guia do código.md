@@ -181,6 +181,7 @@ Atenção: o valor que está **na cena** vale mais que o valor escrito no códig
 | Main Menu → MainMenu | Playing Panel Angle / Playing Panel Scale | 50° / 0,6 | Posição e tamanho do painel do Parar |
 | `Settings/KeyPalette.asset` | cores | – | Cores das teclas |
 | `Songs/*.asset` | BPM, início, compasso | – | Encaixe dos trechos |
+| Complete XR Origin Set Up Hands Variant → Dynamic Move Provider | Velocidade do jogador | 2,5 m/s | Velocidade de locomoção pelo joystick; ajuste em **Velocidade do jogador** |
 
 ---
 

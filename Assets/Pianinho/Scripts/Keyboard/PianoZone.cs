@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Pianinho.UI;
+using Unity.XR.CoreUtils;
 using UnityEngine;
 
 namespace Pianinho
@@ -26,7 +27,7 @@ namespace Pianinho
         [SerializeField] GameObject[] m_ExtraObjects;
 
         [Header("Detecção")]
-        [Tooltip("Cabeça do jogador. Vazio = Camera.main. Se apontar para o rig, usa a câmera que está dentro dele.")]
+        [Tooltip("Cabeça do jogador. Vazio = câmera do XR Origin. Se apontar para o rig, usa a câmera que está dentro dele.")]
         [SerializeField] Transform m_Head;
 
         [Tooltip("Ignora a altura: basta a cabeça estar sobre a área, mesmo que ela seja só uma placa no chão.")]
@@ -47,8 +48,14 @@ namespace Pianinho
         {
             get
             {
-                if (m_Head == null && Camera.main != null)
-                    m_Head = Camera.main.transform;
+                if (m_Head == null)
+                {
+                    var origin = FindFirstObjectByType<XROrigin>();
+                    if (origin != null && origin.Camera != null)
+                        m_Head = origin.Camera.transform;
+                    else if (Camera.main != null)
+                        m_Head = Camera.main.transform;
+                }
                 return m_Head;
             }
         }

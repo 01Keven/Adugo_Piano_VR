@@ -11,6 +11,21 @@ namespace UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets
     /// </summary>
     public class DynamicMoveProvider : ContinuousMoveProvider
     {
+        [Header("Velocidade do jogador")]
+        [SerializeField, Min(0f)]
+        [Tooltip("Velocidade do jogador em metros por segundo. Este e o valor que vale: ele substitui o Move Speed herdado ao iniciar e e reaplicado ao editar no Inspector durante o Play.")]
+        float m_VelocidadeMovimentoPlayer = 2.5f;
+
+        public float velocidadeMovimentoPlayer
+        {
+            get => m_VelocidadeMovimentoPlayer;
+            set
+            {
+                m_VelocidadeMovimentoPlayer = Mathf.Max(0f, value);
+                moveSpeed = m_VelocidadeMovimentoPlayer;
+            }
+        }
+
         /// <summary>
         /// Defines which transform the XR Origin's movement direction is relative to.
         /// </summary>
@@ -102,6 +117,7 @@ namespace UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets
         protected override void Awake()
         {
             base.Awake();
+            moveSpeed = m_VelocidadeMovimentoPlayer;
 
             m_CombinedTransform = new GameObject("[Dynamic Move Provider] Combined Forward Source").transform;
             m_CombinedTransform.SetParent(transform, false);
@@ -109,6 +125,12 @@ namespace UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets
             m_CombinedTransform.localRotation = Quaternion.identity;
 
             forwardSource = m_CombinedTransform;
+        }
+
+        void OnValidate()
+        {
+            if (Application.isPlaying)
+                moveSpeed = m_VelocidadeMovimentoPlayer;
         }
 
         /// <inheritdoc />

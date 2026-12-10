@@ -9,11 +9,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace Pianinho
 {
-    /// <summary>
-    /// Uma tecla branca tocada por toque direto. O objeto fica no plano em que o toque passa a valer
-    /// (superfície da tecla menos <see cref="pressDepth"/>); a parte visual afunda conforme o dedo ou o
-    /// controle empurra.
-    /// </summary>
+    
     [RequireComponent(typeof(BoxCollider))]
     public class PianoKey : MonoBehaviour
     {
@@ -25,7 +21,6 @@ namespace Pianinho
         public KeyState state { get; private set; } = KeyState.Idle;
         public bool isPressed => m_Interactable != null && m_Interactable.isSelected;
 
-        /// <summary>Tecla afundada até o fim. Informa a mão (esquerda ou direita) que tocou.</summary>
         public event Action<PianoKey, InteractorHandedness> Pressed;
         public event Action<PianoKey> Released;
 
