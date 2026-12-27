@@ -1,0 +1,10 @@
+# ninja log v5
+132	11070	8200370828271861	GameActivity/CMakeFiles/game.dir/UGAEntry.cpp.o	9861bf9fbf899281
+163	11144	8200370828401870	GameActivity/CMakeFiles/game.dir/UGAInputKeyEvent.cpp.o	4f85f68dd6a082ef
+30	11215	8200370830032157	GameActivity/CMakeFiles/game.dir/UGAConfiguration.cpp.o	367e015517f2396c
+56	11265	8200370830062162	GameActivity/CMakeFiles/game.dir/UGADebug.cpp.o	df2d3335b43fa90a
+272	11273	8200370830487232	GameActivity/CMakeFiles/game.dir/UGAInputMotionEvent.cpp.o	dc7b828a48f2a382
+231	11698	8200370835013032	GameActivity/CMakeFiles/game.dir/UGASoftKeyboard.cpp.o	3f3d63c6405be475
+85	11738	8200370835353092	GameActivity/CMakeFiles/game.dir/UGAInput.cpp.o	82a2b477ff27d023
+2	11847	8200370836493309	GameActivity/CMakeFiles/game.dir/UGAApplication.cpp.o	c23b26f13d6056f8
+11848	12527	8200370843284506	C:/Users/Keven/Documents/Unity Projects/Adugo Piano VR/Library/PramData/AndroidApplicationController/Cache/com.DefaultCompany.VRTemplate/gradle-project/unityLibrary/build/intermediates/cxx/Debug/4302h4j1/obj/arm64-v8a/libgame.so	f2120fc921b77e5e
